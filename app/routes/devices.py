@@ -1,9 +1,14 @@
+from collections.abc import Generator
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
 
+from app.config import settings
+from app.db.session import get_db
 from app.models import AlertResponse, DeviceCreate, DeviceResponse, StatusUpdate
 from app.repositories.device_repository import InMemoryDeviceRepository
+from app.repositories.mysql_device_repository import MySqlDeviceRepository
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
@@ -12,12 +17,24 @@ from app.services.device_service import (
 
 
 router = APIRouter()
-repository = InMemoryDeviceRepository()
-service = DeviceService(repository)
+memory_repository = InMemoryDeviceRepository()
 
 
-def get_device_service() -> DeviceService:
-    return service
+def get_repository_session() -> Generator[Session | None, None, None]:
+    if settings.repository_backend == "mysql":
+        yield from get_db()
+    else:
+        yield None
+
+
+def get_device_service(
+    db: Session | None = Depends(get_repository_session),
+) -> DeviceService:
+    if settings.repository_backend == "mysql":
+        if db is None:
+            raise RuntimeError("A database session is required for the MySQL repository")
+        return DeviceService(MySqlDeviceRepository(db))
+    return DeviceService(memory_repository)
 
 
 Service = Annotated[DeviceService, Depends(get_device_service)]

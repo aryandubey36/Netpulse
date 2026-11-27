@@ -1,6 +1,6 @@
 # NetPulse
 
-A small FastAPI device-monitoring exercise. It does not contact devices or persist data.
+A FastAPI device-monitoring API. It uses an in-memory repository by default and can use MySQL for persistent storage.
 
 ## Start
 
@@ -34,11 +34,40 @@ Run the automated tests from the project root:
 python -m pytest -q
 ```
 
+## MySQL
+
+Copy `.env.example` to `.env`, set the MySQL credentials, and make sure MySQL is running and the configured database and user already exist. Install dependencies and apply the included migrations from the project root:
+
+```bash
+python -m pip install -r requirements.txt
+alembic upgrade head
+alembic current
+```
+
+The checked-in initial migration creates `devices` and `alerts`; the second adds the nullable `devices.location` column. The current revision should be `0002_location (head)`. Start the API with `NETPULSE_REPOSITORY=mysql` in `.env`:
+
+```bash
+uvicorn app.main:app --reload
+```
+
+For later model changes, update the ORM model, then generate and apply a migration:
+
+```bash
+alembic revision --autogenerate -m "describe schema change"
+alembic upgrade head
+alembic current
+alembic downgrade -1
+alembic upgrade head
+```
+
+The initial migration is already included, so do not generate `create devices and alerts tables` a second time. An in-memory test run does not require MySQL.
+
 ## Architecture
 
 - **Routes** validate HTTP requests and translate service errors to HTTP responses.
 - **Service** enforces uniqueness, missing-device checks, and status-transition rules.
-- **Repository** owns the in-memory device dictionary and alert list, returning copies.
+- **Repository contract** (`DeviceRepository`) describes storage operations. `InMemoryDeviceRepository` and `MySqlDeviceRepository` implement that same interface and return Pydantic domain objects, not ORM sessions or rows.
 - **Events** create UTC-stamped offline alerts and save them through the repository.
+- **Database models and Alembic** define persisted tables and version schema changes independently from API schemas.
 
-These modules run together as one deployable modular monolith. Data is held in one process and disappears on restart; separate worker processes do not share it. A future database-backed repository can implement the same methods and be injected into the service, leaving its business rules unchanged. A production implementation would also need appropriate transactional and concurrency guarantees.
+`DeviceService` depends on the repository contract, not either storage implementation. The route dependency injects the configured repository; replacing storage therefore changes wiring and persistence code, while registration, missing-device checks, status transitions, and alert rules remain in the service. In-memory mode is useful for isolated tests; MySQL mode persists devices and alerts across restarts. Production deployments should also account for transaction boundaries and concurrent duplicate registrations.
