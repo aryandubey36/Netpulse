@@ -31,7 +31,7 @@ Restart the server for a clean in-memory state, then use **Try it out** and **Ex
 Run the automated tests from the project root:
 
 ```bash
-python -m pytest -q
+python -m pytest -q tests
 ```
 
 ## MySQL
@@ -71,3 +71,29 @@ The initial migration is already included, so do not generate `create devices an
 - **Database models and Alembic** define persisted tables and version schema changes independently from API schemas.
 
 `DeviceService` depends on the repository contract, not either storage implementation. The route dependency injects the configured repository; replacing storage therefore changes wiring and persistence code, while registration, missing-device checks, status transitions, and alert rules remain in the service. In-memory mode is useful for isolated tests; MySQL mode persists devices and alerts across restarts. Production deployments should also account for transaction boundaries and concurrent duplicate registrations.
+
+## React + Vite
+
+The React + TypeScript frontend lives in `frontend/` beside the FastAPI `app/` package. The API allows the Vite origin `http://localhost:5173` through CORS. Start the backend from the repository root:
+
+```bash
+source .venv/bin/activate
+uvicorn app.main:app --reload
+```
+
+In a second terminal, configure and run the frontend:
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. The dashboard reads health, device, and alert data; it supports device registration and status updates with loading and error feedback. The API currently has no delete route, so the UI does not offer a delete action. API requests are centralized in `frontend/src/api/client.ts` and use `VITE_API_BASE_URL`.
+
+## Copilot Workflow
+
+Repository-wide guidance is in `.github/copilot-instructions.md`. For contract-first changes, attach `#file:app/models.py` and `#file:app/routes/devices.py`, then build API helpers before the UI slice. Verify the complete client with `python -m pytest -q tests` and `cd frontend && npm run build`. Navigation currently links to the overview, device inventory, and alerts sections on the dashboard.
+
+The root `VERSION` and frontend package metadata are both `1.1.0`; the existing `v1.0.0` tag is the backend baseline. Tag the integrated release as `v1.1.0` after verification.

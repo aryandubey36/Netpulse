@@ -40,6 +40,20 @@ def test_api_workflow(client: TestClient) -> None:
     assert client.patch("/devices/missing/status", json={"status": "offline"}).status_code == 404
 
 
+def test_vite_origin_cors_preflight(client: TestClient) -> None:
+    response = client.options(
+        "/devices",
+        headers={
+            "Origin": "http://localhost:5173",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
 @pytest.mark.parametrize(
     "changes",
     [
